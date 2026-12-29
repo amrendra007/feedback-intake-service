@@ -38,6 +38,20 @@ Scenario: Invalid AI output is rejected
   Then the API returns HTTP 502 with a controlled error
   And no new record is stored
   And existing records remain unchanged
+
+Scenario: Invalid feedback input is rejected
+  Given a user submits empty, oversized or otherwise invalid feedback
+  When the client submits the feedback
+  Then the API returns HTTP 400
+  And the extractor is not called
+  And the repository remains unchanged
+
+Scenario: AI provider timeout is handled gracefully
+  Given a valid feedback submission
+  And the AI provider exceeds the configured timeout
+  When the client submits the feedback
+  Then the API returns HTTP 504 with a controlled error
+  And the repository remains unchanged
 ```
 
-Both scenarios will have executable acceptance tests. At least one test will be written before the corresponding implementation.
+All four scenarios will have executable acceptance tests. At least one test will be written before the corresponding implementation.
