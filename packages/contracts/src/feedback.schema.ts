@@ -9,16 +9,22 @@ export const SubmitFeedbackSchema = z
   })
   .strict();
 
-// External AI output is untrusted until it satisfies this contract.
-export const FeedbackExtractionSchema = z
+// A structural schema that can be sent to the model as strict JSON Schema.
+export const FeedbackModelOutputSchema = z
   .object({
     category: z.enum(['bug', 'feature_request', 'praise', 'other']),
     sentiment: z.enum(['positive', 'neutral', 'negative']),
     severity: z.enum(['low', 'medium', 'high']),
-    summary: z.string().trim().min(1),
-    suggestedAction: z.string().trim().min(1),
+    summary: z.string().min(1),
+    suggestedAction: z.string().min(1),
   })
   .strict();
+
+// The application owns normalization; JSON Schema cannot express string trimming.
+export const FeedbackExtractionSchema = FeedbackModelOutputSchema.extend({
+  summary: FeedbackModelOutputSchema.shape.summary.trim().min(1),
+  suggestedAction: FeedbackModelOutputSchema.shape.suggestedAction.trim().min(1),
+});
 
 // The application, not the AI, owns the record metadata.
 export const FeedbackRecordSchema = FeedbackExtractionSchema.extend({
