@@ -1,0 +1,20 @@
+{
+  "name": "feedback-intake-service",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:contracts": "npm run build --workspace @feedback/contracts",
+    "build": "npm run build:contracts && npm run build --workspace @feedback/api && npm run build --workspace @feedback/web",
+    "dev:api": "npm run build:contracts && npm run dev --workspace @feedback/api",
+    "dev:web": "npm run build:contracts && npm run dev --workspace @feedback/web",
+    "start:api": "npm run start --workspace @feedback/api",
+    "test": "npm run build:contracts && npm run test --workspace @feedback/api"
+  },
+  "devDependencies": {
+    "typescript": "~5.8.3"
+  }
+}
