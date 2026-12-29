@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { BadGatewayException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  GatewayTimeoutException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   FeedbackExtractionSchema,
   FeedbackRecordSchema,
   type FeedbackRecord,
 } from '@feedback/contracts';
-import { FeedbackExtractor } from '../ai/feedback-extractor';
+import {
+  FeedbackExtractor,
+  FeedbackExtractorTimeoutError,
+} from '../ai/feedback-extractor';
 import { FeedbackRepository } from './feedback.repository';
 
 @Injectable()
@@ -16,7 +24,27 @@ export class FeedbackService {
   ) {}
 
   async submit(text: string): Promise<FeedbackRecord> {
-    const response = await this.feedbackExtractor.extract(text);
+    let response: unknown;
+
+    try {
+      response = await this.feedbackExtractor.extract(text);
+    } catch (error: unknown) {
+      if (error instanceof FeedbackExtractorTimeoutError) {
+        throw new GatewayTimeoutException({
+          statusCode: 504,
+          code: 'AI_PROVIDER_TIMEOUT',
+          message: 'Feedback processing timed out. Please try again.',
+        });
+      }
+
+      // Hide upstream diagnostics from the client.
+      throw new BadGatewayException({
+        statusCode: 502,
+        code: 'AI_PROVIDER_FAILURE',
+        message: 'Unable to process feedback. Please try again.',
+      });
+    }
+
     const extraction = FeedbackExtractionSchema.safeParse(response);
 
     if (!extraction.success) {
