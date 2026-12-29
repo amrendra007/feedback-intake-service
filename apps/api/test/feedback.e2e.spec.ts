@@ -44,6 +44,51 @@ describe('Feedback intake acceptance criteria', () => {
     await app?.close();
   });
 
+  it('Valid feedback produces a conforming record', async () => {
+    // Given valid feedback and a conforming AI response.
+    const extraction = {
+      category: 'bug',
+      sentiment: 'negative',
+      severity: 'high',
+      summary: 'PDF upload crashes.',
+      suggestedAction: 'Investigate the upload functionality.',
+    };
+    extract.mockResolvedValue(extraction);
+    const before = structuredClone(repository.findAll());
+    const earliestTimestamp = Date.now();
+
+    // When the feedback is submitted through the API.
+    const response = await request(app.getHttpServer())
+      .post('/feedback')
+      .send({ text: feedbackText });
+
+    // Then a conforming record is created and stored.
+    expect(response.status).toBe(201);
+    const record = FeedbackRecordSchema.parse(response.body);
+    expect(record).toMatchObject(extraction);
+    expect(record.id).not.toBe(existingRecord.id);
+    expect(record.status).toBe('new');
+    const submittedAt = Date.parse(record.submittedAt);
+    expect(submittedAt).toBeGreaterThanOrEqual(earliestTimestamp);
+    expect(submittedAt).toBeLessThanOrEqual(Date.now());
+    expect(extract).toHaveBeenCalledTimes(1);
+    expect(extract).toHaveBeenCalledWith(feedbackText);
+    expect(repository.findAll()).toEqual([...before, record]);
+
+    // And the same record can be retrieved through the API.
+    const listResponse = await request(app.getHttpServer()).get('/feedback');
+    expect(listResponse.status).toBe(200);
+    const records = FeedbackRecordSchema.array().parse(listResponse.body);
+    expect(records).toHaveLength(before.length + 1);
+    expect(records).toEqual(expect.arrayContaining([...before, record]));
+
+    const getResponse = await request(app.getHttpServer()).get(
+      `/feedback/${record.id}`,
+    );
+    expect(getResponse.status).toBe(200);
+    expect(getResponse.body).toEqual(record);
+  });
+
   it('Invalid AI output is rejected', async () => {
     // Given valid feedback and an AI response violating the contract.
     extract.mockResolvedValue({
