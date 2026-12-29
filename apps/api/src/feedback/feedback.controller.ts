@@ -2,6 +2,8 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
+  Param,
   Post,
 } from '@nestjs/common';
 import {
@@ -27,5 +29,15 @@ export class FeedbackController {
     }
 
     return this.feedbackService.submit(input.data.text);
+  }
+
+  @Get()
+  list(): FeedbackRecord[] {
+    return this.feedbackService.list();
+  }
+
+  @Get(':id')
+  getById(@Param('id') id: string): FeedbackRecord {
+    return this.feedbackService.getById(id);
   }
 }

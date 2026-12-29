@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadGatewayException, Injectable } from '@nestjs/common';
+import { BadGatewayException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   FeedbackExtractionSchema,
   FeedbackRecordSchema,
@@ -36,5 +36,25 @@ export class FeedbackService {
 
     this.feedbackRepository.save(record);
     return record;
+  }
+
+  list(): FeedbackRecord[] {
+    return FeedbackRecordSchema.array().parse(
+      this.feedbackRepository.findAll(),
+    );
+  }
+
+  getById(id: string): FeedbackRecord {
+    const record = this.feedbackRepository.findById(id);
+
+    if (!record) {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'FEEDBACK_NOT_FOUND',
+        message: 'Feedback record not found.',
+      });
+    }
+
+    return FeedbackRecordSchema.parse(record);
   }
 }
