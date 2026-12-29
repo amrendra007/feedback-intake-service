@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { FeedbackRecordSchema } from '@feedback/contracts';
+import { FeedbackRecordSchema, MAX_FEEDBACK_LENGTH } from '@feedback/contracts';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { FeedbackExtractor } from '../src/ai/feedback-extractor';
+import { FeedbackExtractor, FeedbackExtractorTimeoutError } from '../src/ai/feedback-extractor';
 import { FeedbackRepository } from '../src/feedback/feedback.repository';
 
 describe('Feedback intake acceptance criteria', () => {
@@ -111,6 +111,56 @@ describe('Feedback intake acceptance criteria', () => {
       statusCode: 502,
       code: 'INVALID_AI_OUTPUT',
       message: 'Unable to process feedback. Please try again.',
+    });
+    expect(extract).toHaveBeenCalledTimes(1);
+    expect(extract).toHaveBeenCalledWith(feedbackText);
+    expect(repository.findAll()).toEqual(before);
+  });
+
+  it('Invalid feedback input is rejected', async () => {
+    // Given empty, oversized, or otherwise invalid feedback.
+    const invalidRequests = [
+      { text: '' },
+      { text: '   ' },
+      { text: 'x'.repeat(MAX_FEEDBACK_LENGTH + 1) },
+      { text: 42 },
+      {},
+    ];
+    const before = structuredClone(repository.findAll());
+
+    for (const body of invalidRequests) {
+      // When an invalid request is submitted.
+      const response = await request(app.getHttpServer())
+        .post('/feedback')
+        .send(body);
+
+      // Then the error is returned before invoking the AI or changing storage.
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        statusCode: 400,
+        code: 'INVALID_FEEDBACK_INPUT',
+      });
+      expect(extract).not.toHaveBeenCalled();
+      expect(repository.findAll()).toEqual(before);
+    }
+  });
+
+  it('AI provider timeout is handled gracefully', async () => {
+    // Given valid feedback and a provider that reports exceeding its deadline.
+    extract.mockRejectedValue(new FeedbackExtractorTimeoutError());
+    const before = structuredClone(repository.findAll());
+
+    // When feedback is submitted.
+    const response = await request(app.getHttpServer())
+      .post('/feedback')
+      .send({ text: feedbackText });
+
+    // Then the API returns a controlled timeout error without changing storage.
+    expect(response.status).toBe(504);
+    expect(response.body).toMatchObject({
+      statusCode: 504,
+      code: 'AI_PROVIDER_TIMEOUT',
+      message: 'Feedback processing timed out. Please try again.',
     });
     expect(extract).toHaveBeenCalledTimes(1);
     expect(extract).toHaveBeenCalledWith(feedbackText);
